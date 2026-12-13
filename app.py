@@ -2951,17 +2951,17 @@ if st.sidebar.button("🔒 鎖定系統 / 登出", use_container_width=True, hel
 if menu == "🌆 尾盤精選觀察 (付費加值預覽)":
     st.title("🌆 尾盤精選觀察")
     st.caption("付費加值功能 · 籌備中預覽｜每日尾盤更新，試用版與訪客可先看樣式")
-    st.info("這是需求驗證預覽頁，尚未正式上線，也不會顯示即時買賣建議。正式版規劃於每個交易日尾盤，整理當天大盤方向、強勢族群與技術面觀察名單，並附進場條件、停損位置與建議水位（0%–20%）。")
+    st.info("這是需求驗證預覽頁，尚未正式上線，也不會顯示即時買賣建議。正式版規劃於每個交易日尾盤，整理當天大盤方向、強勢族群與技術面觀察名單，並附進場條件、停損位置與建議水位依大盤多空動態調整（防守期 0%–20%，多頭期提高）。")
     c1, c2, c3 = st.columns(3)
     c1.metric("今日大盤方向", "付費版顯示", "量價 / 均線判斷")
     c2.metric("尾盤觀察名單", "3–5 檔", "技術條件篩選")
-    c3.metric("建議總水位", "0%–20%", "依大盤風險調整")
+    c3.metric("建議總水位", "依大盤調整", "防守期 0%–20%")
     st.subheader("正式版每日內容樣式")
     st.markdown("""
     - **大盤結論**：多 / 空 / 觀望，一句話講清楚今天能不能進場
     - **族群方向**：今天資金在哪裡，哪些族群相對強勢
     - **觀察名單**：個股代號、型態、進場條件、停損位置
-    - **風險控管**：建議水位 0%–20%，不追高、不猜底，紀律優先
+    - **風險控管**：建議水位依大盤多空動態調整（防守期 0%–20%），不追高、不猜底，紀律優先
     """)
     st.subheader("樣式示意（非即時資料）")
     for label in ["觀察 A（代號付費版顯示）", "觀察 B（代號付費版顯示）", "觀察 C（代號付費版顯示）"]:
@@ -2969,8 +2969,8 @@ if menu == "🌆 尾盤精選觀察 (付費加值預覽)":
             st.markdown(f"**{label}**")
             st.write("型態：付費版顯示　｜　進場條件：付費版顯示　｜　停損：付費版顯示")
     st.subheader("有興趣嗎？")
-    st.write("如果正式上線，你願意付費使用這個尾盤精選功能嗎？留下你的 Threads / IG 帳號，正式上線時優先通知你。")
-    interest_handle = st.text_input("Threads / IG 帳號（選填）", key="premium_interest_handle")
+    st.write("如果正式上線，你願意付費使用這個尾盤精選功能嗎？留下你的 Threads / FB 名稱 / LINE ID / IG / Email（擇一方便通知你），正式上線時優先通知你。")
+    interest_handle = st.text_input("Threads / FB 名稱 / LINE ID / IG / Email（擇一）", key="premium_interest_handle")
     if st.button("🙋 我有興趣，正式上線通知我", type="primary", use_container_width=True):
         try:
             import json, os, datetime as _dt
