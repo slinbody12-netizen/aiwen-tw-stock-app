@@ -1,0 +1,9 @@
+data/copilot_users.json
+data/copilot_auth_requests.json
+data/admin_config.json
+data/user_portfolio.json
+data/portfolios/
+data/premium_interest.json
+data/cache/
+__pycache__/
+.streamlit/secrets.toml
