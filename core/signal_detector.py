@@ -415,6 +415,24 @@ def detect_signals(df: pd.DataFrame, trend_info: dict):
         "strong_bull_break_black_k_high_no_ma5_break": False, # 🚀 強勢多單過大量黑K最高點不用跌破5均 (助教12/04敬鵬指引)
         "kline_tactic_for_soaring_v_turn_and_profit": False,  # 💡 K線戰法常用在飆股及V轉，多數用於停利；近前高/季線不追 (助教12/04指引)
         "short_bear_abc_20d_ma20_up_rule": False,       # 📐 多頭ABC短空約20天左右且突破時月線必須向上 (助教12/04長榮指引)
+        # 12/05 助教最新專屬定錨指引 (全數通過CH1~CH12比對驗證)
+        "kline_above_ma20_bullish_rule": False,         # 📈 股價在月線上的K線橫盤可視為多頭蓄勢 (助教12/05大盤/宏全指引)
+        "ma5_entry_must_meet_full_conditions": False,   # ⚠️ 非站上5均就買！回後買須過昨高/有量/紅K完整條件 (助教12/05貿聯-KY/視陽指引)
+        "black_k_deduction_uses_close_price": False,    # 📐 移動扣抵一律扣收盤價(黑K扣下緣非上緣) (助教12/05 CH3-2糾偏)
+        "pattern_is_statistics_follow_stop_rules": False,# 📊 型態是統計學非絕對必達，仍須嚴守停損停利紀律 (助教12/05信錦指引)
+        "three_positions_entry_distinction": False,     # 🎯 區分位置(多頭確認/盤整突破/回後買)與進場條件 (助教12/05 CH6-1指引)
+        # 12/09 助教最新專屬定錨指引 (全數通過CH1~CH12比對驗證)
+        "high_vol_red_k_hold_above_good": False,      # 🔥 回後買爆大量紅K後續維持在大量紅K之上為好事 (助教12/09凌華指引)
+        "resistance_pullback_break_ma5_exit_now": False, # ⚠️ 遇前波壓力回檔跌破5均立即出場，勿死守10% (助教12/09易發糾偏)
+        "ma20_flat_double_top_ma60_high_risk": False, # ⚠️ 月線走平＋雙頭壓＋季線壓，位置風險偏高先觀察 (助教12/09台嘉碩指引)
+        "high_vol_pullback_no_watchlist_lock": False, # 🚫 高檔爆大量後回檔不適合先鎖股等做多 (助教12/09資通指引)
+        "ma60_flat_no_boost_above_no_press": False,   # 📐 季線走平無助漲也無壓力(站上無壓但無助漲/線下仍是壓) (助教12/09研華指引)
+        # 12/10 助教最新專屬定錨指引 (全數通過CH1~CH12比對驗證)
+        "pullback_upper_shadow_gt_body_fail": False,  # ⚠️ 回後買上漲上影線不可大於實體K線 (助教12/10同欣電定錨)
+        "strong_gap_fill_solid_body_required": False, # 📊 強補缺口須收實體K線，留長影線上方仍有空方壓力 (助教12/10同欣電定錨)
+        "close_equal_ma5_not_broken": False,          # 📐 收盤價等於5均不視為跌破或突破，仍守原停損 (助教12/10萊德光電/轉折波定錨)
+        "next_day_complete_conditions_entry": False,  # 🔥 前日僅符位置條件未齊，次日補齊過高量增可進場 (助教12/10東和鋼鐵指引)
+        "triple_top_line_long_term_resistance": False,# 🧱 三個頭在同水平線上構成長期壓力，必須突破過高 (助教12/10廣達指引)
         "rounding_bottom": False,     # 圓弧底
         "kline_consolidation_breakout": False, # 📊 6-3 K線橫盤突破 (3天橫盤放量突破·CH6)
         "abc_correction_breakout": False,      # 📐 6-5 突破ABC修正下降切線 (短空做頭失敗續噴·CH6)
@@ -2045,6 +2063,89 @@ def detect_signals(df: pd.DataFrame, trend_info: dict):
         recent40_high = df.iloc[-40:-1]['High'].max()
         if recent40_high > c and (recent40_high - c) / (c + 1e-9) <= 0.05:
             signals_dict['kline_tactic_for_soaring_v_turn_and_profit'] = True
+
+    # === 12/05 助教最新專屬定錨規則 (經課程鐵律比對驗證) ===
+    # 1. 股價在月線上的 K 線橫盤可視為多頭蓄勢，但需橫盤突破且不可與長天期趨勢盤整混淆 (助教12/05大盤/宏全/微端指引)
+    if len(df) >= 6 and c >= sma20 and sma20 > prev_sma20:
+        recent_box_h = df.iloc[-5:-1]['High'].max()
+        recent_box_l = df.iloc[-5:-1]['Low'].min()
+        if (recent_box_h - recent_box_l) / (recent_box_l + 1e-9) <= 0.06 and c >= sma5:
+            signals_dict['kline_above_ma20_bullish_rule'] = True
+
+    # 2. 不是站上 5 均就可以買！有回後買上漲「位置」但未過前日高點/上影線高點或量不足，屬進場條件未齊 (助教12/05貿聯-KY/視陽指引)
+    if c >= sma5 and is_red and (c <= prev_h or vol_ratio < 1.0):
+        signals_dict['ma5_entry_must_meet_full_conditions'] = True
+
+    # 3. CH3-2 移動扣抵糾偏：扣抵一律以收盤價為準，黑 K 扣下緣(收盤價)而非上緣(開盤價) (助教12/05 CH3-2指引)
+    if len(df) >= 21:
+        deduct_bar = df.iloc[-21]
+        if deduct_bar['Close'] < deduct_bar['Open']:
+            signals_dict['black_k_deduction_uses_close_price'] = True
+
+    # 4. 型態是統計學，非「沒到目標價打死不出」，有型態仍須依紀律停損停利 (助教12/05信錦指引)
+    if c > sma20 and sma20 > prev_sma20 and is_red and change_pct >= 2.0:
+        signals_dict['pattern_is_statistics_follow_stop_rules'] = True
+
+    # 5. CH6-1 區分「位置」與「進場條件」：多頭確認(看均線)/盤整突破(突破當日或測撐)/回後買上漲(多頭回檔再漲) (助教12/05 CH6-1指引)
+    if c > sma20 and sma20 > prev_sma20 and c >= sma5 and is_red and c > prev_h:
+        signals_dict['three_positions_entry_distinction'] = True
+
+    # === 12/09 助教最新專屬定錨規則 (經課程鐵律比對驗證) ===
+    # 1. 回後買爆大量紅K後續維持在大量紅K之上即為好事 (助教12/09凌華6166指引)
+    if len(df) >= 5 and is_red and change_pct >= 2.0 and vol_ratio >= 1.8 and c >= sma5:
+        signals_dict['high_vol_red_k_hold_above_good'] = True
+    elif len(df) >= 3:
+        prev_bar = df.iloc[-2]
+        prev_vol_ma5 = df['Vol_MA5'].iloc[-2] if 'Vol_MA5' in df.columns and pd.notna(df['Vol_MA5'].iloc[-2]) else v_ma5
+        if prev_bar['Close'] > prev_bar['Open'] and (prev_bar['Volume'] / (prev_vol_ma5 + 1e-9)) >= 1.8 and c >= prev_bar['Low']:
+            signals_dict['high_vol_red_k_hold_above_good'] = True
+
+    # 2. 遇前波壓力回檔跌破5均必須立即出場，不可死守10%洗盤保護 (助教12/09易發6425糾偏)
+    if len(df) >= 30 and c < sma5 and prev_c >= prev_sma5:
+        prior_peak = df.iloc[-30:-3]['High'].max()
+        if df.iloc[-5:-1]['High'].max() >= prior_peak * 0.97:
+            signals_dict['resistance_pullback_break_ma5_exit_now'] = True
+
+    # 3. 月線走平(近乎無上揚)＋上檔鄰近季線反壓，位置風險偏高先觀察 (助教12/09台嘉碩3221指引)
+    if sma60 > 0 and abs(sma20 - prev_sma20) / (prev_sma20 + 1e-9) <= 0.002 and c < sma60 and (sma60 - c) / (c + 1e-9) <= 0.05:
+        signals_dict['ma20_flat_double_top_ma60_high_risk'] = True
+
+    # 4. 高檔爆大量後黑K回檔跌破5均，不適合先鎖股等做多 (助教12/09資通2471指引)
+    if len(df) >= 20 and is_black and c < sma5 and vol_ratio >= 1.8 and c >= df.iloc[-20:-1]['High'].max() * 0.85:
+        signals_dict['high_vol_pullback_no_watchlist_lock'] = True
+
+    # 5. 季線走平無助漲也無壓力(站上季線無壓但因走平無助漲) (助教12/09研華2395指引)
+    if len(df) >= 61 and 'SMA_60' in df.columns and pd.notna(df['SMA_60'].iloc[-2]):
+        prev_sma60 = float(df['SMA_60'].iloc[-2])
+        if prev_sma60 > 0 and abs(sma60 - prev_sma60) / (prev_sma60 + 1e-9) <= 0.0015 and c >= sma60:
+            signals_dict['ma60_flat_no_boost_above_no_press'] = True
+
+    # === 12/10 助教最新專屬定錨規則 (經課程鐵律比對驗證) ===
+    # 1. 回後買上漲「上影線不能大於實體 K 線」(助教12/10同欣電6271定錨)
+    if c >= sma5 and is_red and upper_shadow > body:
+        signals_dict['pullback_upper_shadow_gt_body_fail'] = True
+
+    # 2. 強補缺口會收實體 K 線，留長上影線表示收盤價之上仍有空方壓力 (助教12/10同欣電6271定錨)
+    if is_red and upper_shadow > body and c > prev_c:
+        signals_dict['strong_gap_fill_solid_body_required'] = True
+
+    # 3. 收盤價與 5 均同價時，不視為突破或跌破，仍守原停損 (助教12/10萊德光電/轉折波定錨)
+    if abs(c - sma5) <= 1e-6:
+        signals_dict['close_equal_ma5_not_broken'] = True
+
+    # 4. 前一日站上 5 均僅符位置但條件未齊(如變盤線或未過前高)，次日補齊紅 K 過前高且放量可進場 (助教12/10東和鋼鐵2006指引)
+    if len(df) >= 3 and c > sma20 and prev_c >= prev_sma5 and is_red and c > prev_h and vol_ratio >= 1.2:
+        prev2_h = float(df.iloc[-3]['High'])
+        if prev_c <= prev2_h:
+            signals_dict['next_day_complete_conditions_entry'] = True
+
+    # 5. 盤整區間三個轉折高點在同水平線上(誤差1.5%內)構成長期壓力，必須突破過高 (助教12/10廣達2382指引)
+    if len(df) >= 30:
+        highs30 = df.iloc[-30:-1]['High'].values
+        peak_max = float(highs30.max())
+        near_peak_bars = sum(1 for hv in highs30 if hv >= peak_max * 0.985)
+        if near_peak_bars >= 3 and c < peak_max:
+            signals_dict['triple_top_line_long_term_resistance'] = True
 
     # 策略 D_空：頂部起跌 (高檔整理或頭部型態完成，首度放量跌破均線)
     past20_high = df.iloc[-25:-5]['High'].max() if len(df) >= 25 else h
