@@ -2950,60 +2950,125 @@ if st.sidebar.button("🔒 鎖定系統 / 登出", use_container_width=True, hel
 
 
 # ----------------------------------------------------
-# 功能分頁：美股技術分析專區（第一階段：個股分析原型）
+# 功能分頁：美股技術分析專區（第一階段可用版：轉折波／扣抵／B1B2B3／AI 助教，跳過主力籌碼）
 # ----------------------------------------------------
 if menu == "🇺🇸 美股技術分析 (專區)":
     st.title("🇺🇸 美股技術分析")
-    st.caption("美股專區 · 第一階段原型｜量價・均線・風險控管，邏輯與台股相同，價格為美元")
-    st.info("輸入美股代號即可看 K 線、均線與量價判斷。美股選股池與滯後補漲雷達為下一階段，正式上線優先通知有留資料的朋友。")
+    st.caption("美股專區｜轉折波・均線扣抵・B1/B2/B3・AI 助教，邏輯與台股相同，價格為美元；不含主力籌碼")
+    if "us_ticker_input" not in st.session_state:
+        st.session_state["us_ticker_input"] = st.session_state.get("us_ticker", "NVDA")
+    def _us_set_ticker(_t):
+        st.session_state["us_ticker"] = _t
+        st.session_state["us_ticker_input"] = _t
     _us_quick = ["SPY", "QQQ", "NVDA", "AAPL", "TSLA", "MSFT", "AMZN", "META"]
-    _us_cols = st.columns(4)
+    _us_cols = st.columns(len(_us_quick))
     for _i, _t in enumerate(_us_quick):
-        if _us_cols[_i % 4].button(_t, key=f"us_quick_{_t}", use_container_width=True):
-            st.session_state["us_ticker"] = _t
-            st.rerun()
-    _us_ticker = st.text_input("美股代號（例如 NVDA、AAPL、SPY）", value=st.session_state.get("us_ticker", "NVDA"), key="us_ticker_input").strip().upper()
+        _us_cols[_i].button(_t, key=f"us_quick_{_t}", use_container_width=True, on_click=_us_set_ticker, args=(_t,))
+    _search_col, _hint_col = st.columns([2, 3])
+    with _search_col:
+        _us_ticker = st.text_input("美股代號（例如 NVDA、AAPL、SPY）", key="us_ticker_input").strip().upper()
+    with _hint_col:
+        st.caption("快捷按鈕或輸入代號後按 Enter 切換。下一階段：美股選股池與滯後補漲雷達。")
+    st.session_state["us_ticker"] = _us_ticker
     if _us_ticker:
-        st.session_state["us_ticker"] = _us_ticker
         try:
             import yfinance as _yf
             import plotly.graph_objects as _go
-            _hist = _yf.Ticker(_us_ticker).history(period="1y", auto_adjust=False)
-            if _hist is None or _hist.empty:
+            from core.data_fetcher import calculate_indicators as _calc_ind
+            _raw = _yf.Ticker(_us_ticker).history(period="1y", auto_adjust=False)
+            if _raw is None or _raw.empty:
                 st.warning(f"找不到 {_us_ticker} 的資料，請確認代號是否正確。")
             else:
-                _hist = _hist.dropna(subset=["Close"])
-                for _w in (5, 20, 60):
-                    _hist[f"MA{_w}"] = _hist["Close"].rolling(_w).mean()
-                _last = _hist.iloc[-1]
-                _prev = _hist.iloc[-2] if len(_hist) > 1 else _last
+                _df = _raw.reset_index()
+                _date_col = "Date" if "Date" in _df.columns else _df.columns[0]
+                _df["Date"] = pd.to_datetime(_df[_date_col]).dt.tz_localize(None)
+                _df = _df[["Date", "Open", "High", "Low", "Close", "Volume"]].copy()
+                _df = _df[_df["Volume"] > 0].reset_index(drop=True)
+                _df = _calc_ind(_df)
+                _points, _lines, _hp, _lt = calculate_turning_points(_df, ma_period=5, filter_mode="standard")
+                _trend = analyze_trend(_df, _points)
+                _signals, _signals_list = detect_signals(_df, _trend)
+                _tier = calculate_three_tier_entry(_df, _points, _trend, _signals)
+                _last = _df.iloc[-1]
+                _prev = _df.iloc[-2] if len(_df) > 1 else _last
                 _chg = (_last["Close"] / _prev["Close"] - 1) * 100 if _prev["Close"] else 0
-                _c1, _c2, _c3, _c4 = st.columns(4)
-                _c1.metric(f"{_us_ticker} 收盤 (USD)", f"{_last['Close']:.2f}", f"{_chg:+.2f}%")
-                _c2.metric("5MA", f"{_last['MA5']:.2f}" if _last["MA5"] == _last["MA5"] else "-")
-                _c3.metric("20MA (月線)", f"{_last['MA20']:.2f}" if _last["MA20"] == _last["MA20"] else "-")
-                _c4.metric("60MA (季線)", f"{_last['MA60']:.2f}" if _last["MA60"] == _last["MA60"] else "-")
-                _above20 = _last["Close"] > _last["MA20"]
-                _above60 = _last["Close"] > _last["MA60"]
-                _ma_up = _last["MA20"] > _last["MA60"]
-                if _above20 and _above60 and _ma_up:
-                    _verdict, _vcolor = "多頭排列：站上月線與季線，趨勢偏多，拉回守月線再評估，不追高。", "success"
-                elif (not _above20) and (not _above60):
-                    _verdict, _vcolor = "空頭排列：跌破月線與季線，趨勢偏空，先觀望、不猜底，紀律優先。", "error"
-                else:
-                    _verdict, _vcolor = "整理格局：均線糾結，方向未明，等站上月線或跌破季線再判斷。", "warning"
-                getattr(st, _vcolor)(f"技術判斷：{_verdict}")
-                _fig = _go.Figure()
-                _fig.add_trace(_go.Candlestick(x=_hist.index, open=_hist["Open"], high=_hist["High"], low=_hist["Low"], close=_hist["Close"], name=_us_ticker))
-                for _w, _col in ((5, "#F59E0B"), (20, "#13C2C2"), (60, "#A78BFA")):
-                    _fig.add_trace(_go.Scatter(x=_hist.index, y=_hist[f"MA{_w}"], mode="lines", name=f"{_w}MA", line=dict(color=_col, width=1.2)))
-                _fig.update_layout(height=520, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h"))
-                st.plotly_chart(_fig, use_container_width=True)
-                _vol_fig = _go.Figure(_go.Bar(x=_hist.index, y=_hist["Volume"], name="Volume", marker_color="#3B82F6"))
-                _vol_fig.update_layout(height=160, margin=dict(l=10, r=10, t=10, b=10), showlegend=False)
-                st.plotly_chart(_vol_fig, use_container_width=True)
-                st.caption(f"資料日期至 {_hist.index[-1].date()}（美股收盤）｜建議水位依大盤 SPY／QQQ 多空動態調整，防守期 0%–20%。")
-        except Exception as _e:
+                _m1, _m2, _m3, _m4, _m5 = st.columns(5)
+                _m1.metric(f"{_us_ticker} 收盤 (USD)", f"{_last['Close']:.2f}", f"{_chg:+.2f}%")
+                _m2.metric("趨勢", str(_trend.get("trend_badge", "觀望")))
+                _m3.metric("支撐", f"{_trend['support']:.2f}" if _trend.get("support") else "-")
+                _m4.metric("壓力", f"{_trend['resistance']:.2f}" if _trend.get("resistance") else "-")
+                _m5.metric("建議買入", str(_tier.get("recommended_pct_range", "0%")))
+                _chart_col, _side_col = st.columns([2, 1])
+                with _chart_col:
+                    _fig = _go.Figure()
+                    _fig.add_trace(_go.Candlestick(x=_df["Date"], open=_df["Open"], high=_df["High"], low=_df["Low"], close=_df["Close"], name=_us_ticker))
+                    for _w, _col in ((5, "#F59E0B"), (20, "#13C2C2"), (60, "#A78BFA")):
+                        _fig.add_trace(_go.Scatter(x=_df["Date"], y=_df[f"SMA_{_w}"], mode="lines", name=f"{_w}MA", line=dict(color=_col, width=1.2)))
+                    _peaks = [p for p in _points if p.get("type") == "PEAK"]
+                    _troughs = [p for p in _points if p.get("type") == "TROUGH"]
+                    if _peaks:
+                        _fig.add_trace(_go.Scatter(x=[p["date"] for p in _peaks], y=[p["price"] for p in _peaks], mode="markers+text", name="轉折頭", text=["頭"] * len(_peaks), textposition="top center", marker=dict(color="#FF4D4F", size=7)))
+                    if _troughs:
+                        _fig.add_trace(_go.Scatter(x=[p["date"] for p in _troughs], y=[p["price"] for p in _troughs], mode="markers+text", name="轉折底", text=["底"] * len(_troughs), textposition="bottom center", marker=dict(color="#52C41A", size=7)))
+                    _fig.update_layout(height=520, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h"))
+                    st.plotly_chart(_fig, use_container_width=True)
+                    _vol_fig = _go.Figure(_go.Bar(x=_df["Date"], y=_df["Volume"], name="Volume", marker_color="#3B82F6"))
+                    _vol_fig.update_layout(height=150, margin=dict(l=10, r=10, t=10, b=10), showlegend=False)
+                    st.plotly_chart(_vol_fig, use_container_width=True)
+                with _side_col:
+                    st.subheader("轉折波趨勢")
+                    st.write(f"**{_trend.get('trend_status', '')}**")
+                    for _a in (_trend.get("alerts") or [])[:4]:
+                        st.caption(f"• {_a}")
+                    st.subheader("均線扣抵")
+                    _ded_rows = []
+                    for _w in (5, 20, 60):
+                        _ded = float(_df["Close"].iloc[-_w]) if len(_df) >= _w else float("nan")
+                        _dir = "扣低助漲" if _last["Close"] > _ded else "扣高助跌"
+                        _ded_rows.append({"均線": f"{_w}MA", "目前": round(float(_last[f'SMA_{_w}']), 2), "扣抵價": round(_ded, 2), "判讀": _dir})
+                    st.dataframe(pd.DataFrame(_ded_rows), use_container_width=True, hide_index=True)
+                    st.subheader("訊號")
+                    if _signals_list:
+                        for _s in _signals_list[:8]:
+                            st.caption(f"• {_s}")
+                    else:
+                        st.caption("目前無明顯訊號，觀望。")
+                st.subheader("B1 / B2 / B3 三階進場")
+                try:
+                    render_three_tier_entry_dashboard(_tier)
+                except Exception:
+                    st.write(_tier.get("stage_name", ""), _tier.get("stage_verdict", ""))
+                _b_cols = st.columns(3)
+                for _idx, _key in enumerate(("b1", "b2", "b3")):
+                    _b = _tier.get(_key) or {}
+                    with _b_cols[_idx]:
+                        with st.container(border=True):
+                            st.markdown(f"**{_b.get('name', _key.upper())}**")
+                            st.caption(f"狀態：{_b.get('status_text') or _b.get('status', '-')}")
+                            if _b.get("price"):
+                                st.write(f"關鍵價：{_b['price']:.2f} USD")
+                            if _b.get("stop_loss"):
+                                st.write(f"停損：{_b['stop_loss']:.2f} USD")
+                            st.caption(str(_b.get("condition", "")))
+                st.subheader("🧑‍🏫 AI 實戰助教診斷")
+                _diag = diagnose_stock_deeply(_us_ticker, df_raw=_df, info={"code": _us_ticker, "name": _us_ticker})
+                if _diag:
+                    st.markdown(f"**{_diag.get('decision', '')}**")
+                    st.write(_diag.get("advice_summary", ""))
+                    _p_col, _c_col = st.columns(2)
+                    with _p_col:
+                        st.markdown("**符合條件**")
+                        for _p in (_diag.get("pros") or ["尚未具備明顯多頭攻擊條件"])[:6]:
+                            st.caption(f"✅ {_p}")
+                    with _c_col:
+                        st.markdown("**風險排查**")
+                        for _c in (_diag.get("cons") or ["前方無重大爆量黑 K 阻礙"])[:6]:
+                            st.caption(f"⚠️ {_c}")
+                _us_q = st.text_input("問 AI 助教（例如：均線扣抵怎麼看？B2 買點是什麼？）", key="us_ai_question")
+                if st.button("問助教", key="us_ai_ask", use_container_width=True) and _us_q.strip():
+                    st.markdown(answer_question(_us_q.strip(), stock_context={"code": _us_ticker, "df": _df, "info": {"code": _us_ticker, "name": _us_ticker}}))
+                st.caption(f"資料日期至 {_df['Date'].iloc[-1].date()}（美股收盤）｜建議水位依大盤 SPY／QQQ 多空動態調整，防守期 0%–20%。")
+        except Exception:
             st.warning("美股資料暫時讀取不到，請稍後再試，或換一個代號。")
     st.subheader("想看美股選股池嗎？")
     st.write("下一階段規劃美股自動選股池與滯後補漲雷達。留下你的 Threads / FB 名稱 / LINE ID / IG / Email（擇一），正式上線優先通知。")
