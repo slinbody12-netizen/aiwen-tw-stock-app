@@ -2767,6 +2767,7 @@ if is_guest:
         "🎯 全攻略選股池 (多/空策略)",
         "🛰️ 大盤同步·滯後補漲雷達",
         "🧑‍🏫 AI 實戰操盤助教",
+        "🇺🇸 美股技術分析 (專區)",
         "🌆 尾盤精選觀察 (付費加值預覽)"
     ]
 elif is_trial:
@@ -2775,6 +2776,7 @@ elif is_trial:
         "🎯 全攻略選股池 (多/空策略)",
         "🛰️ 大盤同步·滯後補漲雷達",
         "🧑‍🏫 AI 實戰操盤助教",
+        "🇺🇸 美股技術分析 (專區)",
         "🌆 尾盤精選觀察 (付費加值預覽)"
     ]
 else:
@@ -2786,6 +2788,7 @@ else:
         "📅 每日推薦實戰日誌 (👑 指揮官專屬)",
         "🤖 實戰秘密特務 (操盤副駕駛)",
         "🧑‍🏫 AI 實戰操盤助教",
+        "🇺🇸 美股技術分析 (專區)",
         "🌆 尾盤精選觀察 (付費加值預覽)"
     ]
 
@@ -2915,7 +2918,7 @@ if is_guest:
             st.rerun()
 
 # 資安硬核阻斷：若為訪客模式，無論如何強制鎖定在個股分析；若為限時體驗版，嚴禁存取鎖股名冊、指揮官專屬日誌與秘密特務
-if is_guest and menu not in ("📊 個股技術分析 (轉折波主圖)", "🌆 尾盤精選觀察 (付費加值預覽)"):
+if is_guest and menu not in ("📊 個股技術分析 (轉折波主圖)", "🇺🇸 美股技術分析 (專區)", "🌆 尾盤精選觀察 (付費加值預覽)"):
     menu = "📊 個股技術分析 (轉折波主圖)"
 elif is_trial and menu in ("👁️ 晚間盤後功課 (鎖股名冊監控)", "📅 每日推薦實戰日誌 (👑 指揮官專屬)", "🤖 實戰秘密特務 (操盤副駕駛)"):
     menu = "📊 個股技術分析 (轉折波主圖)"
@@ -2944,6 +2947,84 @@ if st.sidebar.button("🔒 鎖定系統 / 登出", use_container_width=True, hel
     st.query_params.clear()
     st.rerun()
 
+
+
+# ----------------------------------------------------
+# 功能分頁：美股技術分析專區（第一階段：個股分析原型）
+# ----------------------------------------------------
+if menu == "🇺🇸 美股技術分析 (專區)":
+    st.title("🇺🇸 美股技術分析")
+    st.caption("美股專區 · 第一階段原型｜量價・均線・風險控管，邏輯與台股相同，價格為美元")
+    st.info("輸入美股代號即可看 K 線、均線與量價判斷。美股選股池與滯後補漲雷達為下一階段，正式上線優先通知有留資料的朋友。")
+    _us_quick = ["SPY", "QQQ", "NVDA", "AAPL", "TSLA", "MSFT", "AMZN", "META"]
+    _us_cols = st.columns(4)
+    for _i, _t in enumerate(_us_quick):
+        if _us_cols[_i % 4].button(_t, key=f"us_quick_{_t}", use_container_width=True):
+            st.session_state["us_ticker"] = _t
+            st.rerun()
+    _us_ticker = st.text_input("美股代號（例如 NVDA、AAPL、SPY）", value=st.session_state.get("us_ticker", "NVDA"), key="us_ticker_input").strip().upper()
+    if _us_ticker:
+        st.session_state["us_ticker"] = _us_ticker
+        try:
+            import yfinance as _yf
+            import plotly.graph_objects as _go
+            _hist = _yf.Ticker(_us_ticker).history(period="1y", auto_adjust=False)
+            if _hist is None or _hist.empty:
+                st.warning(f"找不到 {_us_ticker} 的資料，請確認代號是否正確。")
+            else:
+                _hist = _hist.dropna(subset=["Close"])
+                for _w in (5, 20, 60):
+                    _hist[f"MA{_w}"] = _hist["Close"].rolling(_w).mean()
+                _last = _hist.iloc[-1]
+                _prev = _hist.iloc[-2] if len(_hist) > 1 else _last
+                _chg = (_last["Close"] / _prev["Close"] - 1) * 100 if _prev["Close"] else 0
+                _c1, _c2, _c3, _c4 = st.columns(4)
+                _c1.metric(f"{_us_ticker} 收盤 (USD)", f"{_last['Close']:.2f}", f"{_chg:+.2f}%")
+                _c2.metric("5MA", f"{_last['MA5']:.2f}" if _last["MA5"] == _last["MA5"] else "-")
+                _c3.metric("20MA (月線)", f"{_last['MA20']:.2f}" if _last["MA20"] == _last["MA20"] else "-")
+                _c4.metric("60MA (季線)", f"{_last['MA60']:.2f}" if _last["MA60"] == _last["MA60"] else "-")
+                _above20 = _last["Close"] > _last["MA20"]
+                _above60 = _last["Close"] > _last["MA60"]
+                _ma_up = _last["MA20"] > _last["MA60"]
+                if _above20 and _above60 and _ma_up:
+                    _verdict, _vcolor = "多頭排列：站上月線與季線，趨勢偏多，拉回守月線再評估，不追高。", "success"
+                elif (not _above20) and (not _above60):
+                    _verdict, _vcolor = "空頭排列：跌破月線與季線，趨勢偏空，先觀望、不猜底，紀律優先。", "error"
+                else:
+                    _verdict, _vcolor = "整理格局：均線糾結，方向未明，等站上月線或跌破季線再判斷。", "warning"
+                getattr(st, _vcolor)(f"技術判斷：{_verdict}")
+                _fig = _go.Figure()
+                _fig.add_trace(_go.Candlestick(x=_hist.index, open=_hist["Open"], high=_hist["High"], low=_hist["Low"], close=_hist["Close"], name=_us_ticker))
+                for _w, _col in ((5, "#F59E0B"), (20, "#13C2C2"), (60, "#A78BFA")):
+                    _fig.add_trace(_go.Scatter(x=_hist.index, y=_hist[f"MA{_w}"], mode="lines", name=f"{_w}MA", line=dict(color=_col, width=1.2)))
+                _fig.update_layout(height=520, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h"))
+                st.plotly_chart(_fig, use_container_width=True)
+                _vol_fig = _go.Figure(_go.Bar(x=_hist.index, y=_hist["Volume"], name="Volume", marker_color="#3B82F6"))
+                _vol_fig.update_layout(height=160, margin=dict(l=10, r=10, t=10, b=10), showlegend=False)
+                st.plotly_chart(_vol_fig, use_container_width=True)
+                st.caption(f"資料日期至 {_hist.index[-1].date()}（美股收盤）｜建議水位依大盤 SPY／QQQ 多空動態調整，防守期 0%–20%。")
+        except Exception as _e:
+            st.warning("美股資料暫時讀取不到，請稍後再試，或換一個代號。")
+    st.subheader("想看美股選股池嗎？")
+    st.write("下一階段規劃美股自動選股池與滯後補漲雷達。留下你的 Threads / FB 名稱 / LINE ID / IG / Email（擇一），正式上線優先通知。")
+    _us_handle = st.text_input("Threads / FB 名稱 / LINE ID / IG / Email（擇一）", key="us_interest_handle")
+    if st.button("🙋 美股正式版通知我", type="primary", use_container_width=True):
+        try:
+            import json, os, datetime as _dt
+            os.makedirs("data", exist_ok=True)
+            _path = "data/premium_interest.json"
+            _rows = []
+            if os.path.exists(_path):
+                with open(_path, "r", encoding="utf-8") as _f:
+                    _rows = json.load(_f)
+            _rows.append({"handle": _us_handle.strip(), "interest": "us_stock", "at": _dt.datetime.now().isoformat(timespec="seconds")})
+            with open(_path, "w", encoding="utf-8") as _f:
+                json.dump(_rows, _f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+        st.success("謝謝你的回覆！美股正式版上線時會優先通知你。")
+    st.caption("免責聲明：本頁為技術分析教育與觀察整理，不構成投資買賣建議，不保證獲利。美股有匯率與跳空風險，請嚴守停損紀律並盈虧自負。")
+    st.stop()
 
 # ----------------------------------------------------
 # 功能分頁：尾盤精選觀察 (付費加值預覽 / 需求驗證)
