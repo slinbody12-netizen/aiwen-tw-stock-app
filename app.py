@@ -2961,9 +2961,11 @@ if menu == "🇺🇸 美股技術分析 (專區)":
         st.session_state["us_ticker"] = _t
         st.session_state["us_ticker_input"] = _t
     _us_quick = ["SPY", "QQQ", "NVDA", "AAPL", "TSLA", "MSFT", "AMZN", "META"]
-    _us_cols = st.columns(len(_us_quick))
-    for _i, _t in enumerate(_us_quick):
-        _us_cols[_i].button(_t, key=f"us_quick_{_t}", use_container_width=True, on_click=_us_set_ticker, args=(_t,))
+    for _row in range(2):
+        _us_cols = st.columns(4)
+        for _i in range(4):
+            _t = _us_quick[_row * 4 + _i]
+            _us_cols[_i].button(_t, key=f"us_quick_{_t}", use_container_width=True, on_click=_us_set_ticker, args=(_t,))
     _search_col, _hint_col = st.columns([2, 3])
     with _search_col:
         _us_ticker = st.text_input("美股代號（例如 NVDA、AAPL、SPY）", key="us_ticker_input").strip().upper()
@@ -2989,6 +2991,16 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                 _trend = analyze_trend(_df, _points)
                 _signals, _signals_list = detect_signals(_df, _trend)
                 _tier = calculate_three_tier_entry(_df, _points, _trend, _signals)
+                def _usd(_x):
+                    if isinstance(_x, str):
+                        return _x.replace("元", " USD")
+                    if isinstance(_x, dict):
+                        return {_k: _usd(_v) for _k, _v in _x.items()}
+                    if isinstance(_x, list):
+                        return [_usd(_v) for _v in _x]
+                    return _x
+                _tier = _usd(_tier)
+                _signals_list = _usd(_signals_list)
                 _last = _df.iloc[-1]
                 _prev = _df.iloc[-2] if len(_df) > 1 else _last
                 _chg = (_last["Close"] / _prev["Close"] - 1) * 100 if _prev["Close"] else 0
@@ -2998,21 +3010,45 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                 _m3.metric("支撐", f"{_trend['support']:.2f}" if _trend.get("support") else "-")
                 _m4.metric("壓力", f"{_trend['resistance']:.2f}" if _trend.get("resistance") else "-")
                 _m5.metric("建議買入", str(_tier.get("recommended_pct_range", "0%")))
+                _ctrl1, _ctrl2 = st.columns(2)
+                with _ctrl1:
+                    _us_range = st.selectbox("顯示範圍", ["近 45 日", "近 70 日", "全區間"], index=0, key="us_range")
+                with _ctrl2:
+                    _us_filter_opt = st.selectbox("轉折波濾網", ["主要波段 (standard)", "完整細微轉折 (all)"], index=0, key="us_filter")
+                _tg1, _tg2, _tg3, _tg4 = st.columns(4)
+                _show_wave = _tg1.checkbox("轉折波折線", value=True, key="us_show_wave")
+                _show_labels = _tg2.checkbox("頭底標籤", value=True, key="us_show_labels")
+                _show_ma = _tg3.checkbox("均線", value=True, key="us_show_ma")
+                _show_sr = _tg4.checkbox("支撐壓力", value=True, key="us_show_sr")
+                _us_filter_mode = "standard" if "standard" in _us_filter_opt else "all"
+                _c_points, _c_lines, _c_hp, _c_lt = calculate_turning_points(_df, ma_period=5, filter_mode=_us_filter_mode)
+                _n_bars = 45 if "45" in _us_range else (70 if "70" in _us_range else len(_df))
+                _plot_df = _df.iloc[-_n_bars:]
+                _start_date = _plot_df["Date"].iloc[0]
+                _c_points = [p for p in _c_points if pd.to_datetime(p["date"]) >= _start_date]
                 _chart_col, _side_col = st.columns([2, 1])
                 with _chart_col:
                     _fig = _go.Figure()
-                    _fig.add_trace(_go.Candlestick(x=_df["Date"], open=_df["Open"], high=_df["High"], low=_df["Low"], close=_df["Close"], name=_us_ticker))
-                    for _w, _col in ((5, "#F59E0B"), (20, "#13C2C2"), (60, "#A78BFA")):
-                        _fig.add_trace(_go.Scatter(x=_df["Date"], y=_df[f"SMA_{_w}"], mode="lines", name=f"{_w}MA", line=dict(color=_col, width=1.2)))
-                    _peaks = [p for p in _points if p.get("type") == "PEAK"]
-                    _troughs = [p for p in _points if p.get("type") == "TROUGH"]
-                    if _peaks:
-                        _fig.add_trace(_go.Scatter(x=[p["date"] for p in _peaks], y=[p["price"] for p in _peaks], mode="markers+text", name="轉折頭", text=["頭"] * len(_peaks), textposition="top center", marker=dict(color="#FF4D4F", size=7)))
-                    if _troughs:
-                        _fig.add_trace(_go.Scatter(x=[p["date"] for p in _troughs], y=[p["price"] for p in _troughs], mode="markers+text", name="轉折底", text=["底"] * len(_troughs), textposition="bottom center", marker=dict(color="#52C41A", size=7)))
+                    _fig.add_trace(_go.Candlestick(x=_plot_df["Date"], open=_plot_df["Open"], high=_plot_df["High"], low=_plot_df["Low"], close=_plot_df["Close"], name=_us_ticker))
+                    if _show_ma:
+                        for _w, _col in ((5, "#F59E0B"), (20, "#13C2C2"), (60, "#A78BFA")):
+                            _fig.add_trace(_go.Scatter(x=_plot_df["Date"], y=_plot_df[f"SMA_{_w}"], mode="lines", name=f"{_w}MA", line=dict(color=_col, width=1.2)))
+                    if _show_wave and len(_c_points) >= 2:
+                        _fig.add_trace(_go.Scatter(x=[p["date"] for p in _c_points], y=[p["price"] for p in _c_points], mode="lines", name="轉折波", line=dict(color="#CBD5E1", width=1.8)))
+                    if _show_labels:
+                        _peaks = [p for p in _c_points if p.get("type") == "PEAK"]
+                        _troughs = [p for p in _c_points if p.get("type") == "TROUGH"]
+                        if _peaks:
+                            _fig.add_trace(_go.Scatter(x=[p["date"] for p in _peaks], y=[p["price"] for p in _peaks], mode="markers+text", name="轉折頭", text=["頭"] * len(_peaks), textposition="top center", marker=dict(color="#FF4D4F", size=7)))
+                        if _troughs:
+                            _fig.add_trace(_go.Scatter(x=[p["date"] for p in _troughs], y=[p["price"] for p in _troughs], mode="markers+text", name="轉折底", text=["底"] * len(_troughs), textposition="bottom center", marker=dict(color="#52C41A", size=7)))
+                    if _show_sr and _trend.get("resistance"):
+                        _fig.add_hline(y=float(_trend["resistance"]), line_dash="dash", line_color="#F59E0B", annotation_text=f"壓力 {float(_trend['resistance']):.2f} USD")
+                    if _show_sr and _trend.get("support"):
+                        _fig.add_hline(y=float(_trend["support"]), line_dash="dash", line_color="#FB923C", annotation_text=f"支撐 {float(_trend['support']):.2f} USD")
                     _fig.update_layout(height=520, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h"))
                     st.plotly_chart(_fig, use_container_width=True)
-                    _vol_fig = _go.Figure(_go.Bar(x=_df["Date"], y=_df["Volume"], name="Volume", marker_color="#3B82F6"))
+                    _vol_fig = _go.Figure(_go.Bar(x=_plot_df["Date"], y=_plot_df["Volume"], name="Volume", marker_color="#3B82F6"))
                     _vol_fig.update_layout(height=150, margin=dict(l=10, r=10, t=10, b=10), showlegend=False)
                     st.plotly_chart(_vol_fig, use_container_width=True)
                 with _side_col:
@@ -3025,7 +3061,7 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                     for _w in (5, 20, 60):
                         _ded = float(_df["Close"].iloc[-_w]) if len(_df) >= _w else float("nan")
                         _dir = "扣低助漲" if _last["Close"] > _ded else "扣高助跌"
-                        _ded_rows.append({"均線": f"{_w}MA", "目前": round(float(_last[f'SMA_{_w}']), 2), "扣抵價": round(_ded, 2), "判讀": _dir})
+                        _ded_rows.append({"均線": f"{_w}MA", "今日收盤": f"{float(_last['Close']):.2f}", "均線目前值": f"{float(_last[f'SMA_{_w}']):.2f}", "扣抵價": f"{_ded:.2f}", "判讀": _dir})
                     st.dataframe(pd.DataFrame(_ded_rows), use_container_width=True, hide_index=True)
                     st.subheader("訊號")
                     if _signals_list:
@@ -3051,7 +3087,7 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                                 st.write(f"停損：{_b['stop_loss']:.2f} USD")
                             st.caption(str(_b.get("condition", "")))
                 st.subheader("🧑‍🏫 AI 實戰助教診斷")
-                _diag = diagnose_stock_deeply(_us_ticker, df_raw=_df, info={"code": _us_ticker, "name": _us_ticker})
+                _diag = _usd(diagnose_stock_deeply(_us_ticker, df_raw=_df, info={"code": _us_ticker, "name": _us_ticker}))
                 if _diag:
                     st.markdown(f"**{_diag.get('decision', '')}**")
                     st.write(_diag.get("advice_summary", ""))
@@ -3066,7 +3102,7 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                             st.caption(f"⚠️ {_c}")
                 _us_q = st.text_input("問 AI 助教（例如：均線扣抵怎麼看？B2 買點是什麼？）", key="us_ai_question")
                 if st.button("問助教", key="us_ai_ask", use_container_width=True) and _us_q.strip():
-                    st.markdown(answer_question(_us_q.strip(), stock_context={"code": _us_ticker, "df": _df, "info": {"code": _us_ticker, "name": _us_ticker}}))
+                    st.markdown(_usd(answer_question(_us_q.strip(), stock_context={"code": _us_ticker, "df": _df, "info": {"code": _us_ticker, "name": _us_ticker}})))
                 st.caption(f"資料日期至 {_df['Date'].iloc[-1].date()}（美股收盤）｜建議水位依大盤 SPY／QQQ 多空動態調整，防守期 0%–20%。")
         except Exception:
             st.warning("美股資料暫時讀取不到，請稍後再試，或換一個代號。")
