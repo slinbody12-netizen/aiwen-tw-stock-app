@@ -2993,7 +2993,8 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                 _tier = calculate_three_tier_entry(_df, _points, _trend, _signals)
                 def _usd(_x):
                     if isinstance(_x, str):
-                        return _x.replace("元", " USD")
+                        import re as _re
+                        return _re.sub(r"(\d(?:\.\d+)?)\s*元", r"\1 USD", _x)
                     if isinstance(_x, dict):
                         return {_k: _usd(_v) for _k, _v in _x.items()}
                     if isinstance(_x, list):
@@ -3071,7 +3072,7 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                         st.caption("目前無明顯訊號，觀望。")
                 st.subheader("B1 / B2 / B3 三階進場")
                 try:
-                    render_three_tier_entry_dashboard(_tier)
+                    render_three_tier_entry_dashboard(_tier, currency="USD")
                 except Exception:
                     st.write(_tier.get("stage_name", ""), _tier.get("stage_verdict", ""))
                 _b_cols = st.columns(3)
