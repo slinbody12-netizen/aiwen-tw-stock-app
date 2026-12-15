@@ -912,7 +912,7 @@ def calculate_three_tier_entry(
     }
 
 
-def render_three_tier_entry_dashboard(tier_info: dict):
+def render_three_tier_entry_dashboard(tier_info: dict, currency: str = "元"):
     """
     在 Streamlit 中渲染升級版艾文先生三層進場階梯戰術導航看板 (Three-Tier Stepper Dashboard)
     完整呈現：發動價、建議進場區間、禁追天花板、防守停損、以及盤中即時狀態響應
@@ -1029,8 +1029,8 @@ def render_three_tier_entry_dashboard(tier_info: dict):
                 f"{extra_alert_html}"
             )
 
-        range_str = f"{low:.2f} ～ {high:.2f} 元" if (low and high) else f"{p:.2f} 元"
-        ceil_str = f"超過 {ceil:.2f} 元 勿追" if ceil else "勿追"
+        range_str = f"{low:.2f} ～ {high:.2f} {currency}" if (low and high) else f"{p:.2f} {currency}"
+        ceil_str = f"超過 {ceil:.2f} {currency} 勿追" if ceil else "勿追"
         stop_label = "🛡️ 移動停利" if is_b3 else "🛡️ 防守停損"
         stop_val = f"破 5MA ({stop:.2f}) 停利" if (is_b3 and stop) else (f"破 {stop:.2f} 停損" if stop else "守5MA")
 
@@ -1039,7 +1039,7 @@ def render_three_tier_entry_dashboard(tier_info: dict):
             <div>
                 <span style="font-size:0.85rem; color:#94A3B8;">突破發動價：</span>
                 <span style="font-size:1.25rem; font-weight:bold; color:#FFFFFF;">{p:.2f}</span>
-                <span style="font-size:0.85rem; color:#94A3B8;"> 元</span>
+                <span style="font-size:0.85rem; color:#94A3B8;"> {currency}</span>
             </div>
             <div style="font-size:0.78rem; color:#94A3B8;">
                 現價: <b style="color:#FFF;">{curr_c:.2f}</b>
