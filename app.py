@@ -2994,6 +2994,7 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                 def _usd(_x):
                     if isinstance(_x, str):
                         import re as _re
+                        _x = _re.sub(r"\d+\.\d{3,}", lambda _m: f"{float(_m.group()):.2f}", _x)
                         return _re.sub(r"(\d(?:\.\d+)?)\s*元", r"\1 USD", _x)
                     if isinstance(_x, dict):
                         return {_k: _usd(_v) for _k, _v in _x.items()}
@@ -3054,15 +3055,15 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                     st.plotly_chart(_vol_fig, use_container_width=True)
                 with _side_col:
                     st.subheader("轉折波趨勢")
-                    st.write(f"**{_trend.get('trend_status', '')}**")
+                    st.write(f"**{_usd(str(_trend.get('trend_status', '')))}**")
                     for _a in (_trend.get("alerts") or [])[:4]:
-                        st.caption(f"• {_a}")
+                        st.caption(f"• {_usd(str(_a))}")
                     st.subheader("均線扣抵")
                     _ded_rows = []
                     for _w in (5, 20, 60):
                         _ded = float(_df["Close"].iloc[-_w]) if len(_df) >= _w else float("nan")
                         _dir = "扣低助漲" if _last["Close"] > _ded else "扣高助跌"
-                        _ded_rows.append({"均線": f"{_w}MA", "今日收盤": f"{float(_last['Close']):.2f}", "均線目前值": f"{float(_last[f'SMA_{_w}']):.2f}", "扣抵價": f"{_ded:.2f}", "判讀": _dir})
+                        _ded_rows.append({"MA": f"{_w}MA", "收盤": f"{float(_last['Close']):.2f}", "均線": f"{float(_last[f'SMA_{_w}']):.2f}", "扣抵": f"{_ded:.2f}", "判讀": _dir})
                     st.dataframe(pd.DataFrame(_ded_rows), use_container_width=True, hide_index=True)
                     st.subheader("訊號")
                     if _signals_list:
@@ -3103,7 +3104,10 @@ if menu == "🇺🇸 美股技術分析 (專區)":
                             st.caption(f"⚠️ {_c}")
                 _us_q = st.text_input("問 AI 助教（例如：均線扣抵怎麼看？B2 買點是什麼？）", key="us_ai_question")
                 if st.button("問助教", key="us_ai_ask", use_container_width=True) and _us_q.strip():
-                    st.markdown(_usd(answer_question(_us_q.strip(), stock_context={"code": _us_ticker, "df": _df, "info": {"code": _us_ticker, "name": _us_ticker}})))
+                    _q2 = _us_q.strip()
+                    if _us_ticker not in _q2.upper():
+                        _q2 = f"這檔目前 {_q2}"
+                    st.markdown(_usd(answer_question(_q2, stock_context={"code": _us_ticker, "df": _df, "info": {"code": _us_ticker, "name": _us_ticker}})))
                 st.caption(f"資料日期至 {_df['Date'].iloc[-1].date()}（美股收盤）｜建議水位依大盤 SPY／QQQ 多空動態調整，防守期 0%–20%。")
         except Exception:
             st.warning("美股資料暫時讀取不到，請稍後再試，或換一個代號。")
