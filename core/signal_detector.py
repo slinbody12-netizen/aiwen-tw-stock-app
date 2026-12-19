@@ -433,6 +433,12 @@ def detect_signals(df: pd.DataFrame, trend_info: dict):
         "close_equal_ma5_not_broken": False,          # 📐 收盤價等於5均不視為跌破或突破，仍守原停損 (助教12/10萊德光電/轉折波定錨)
         "next_day_complete_conditions_entry": False,  # 🔥 前日僅符位置條件未齊，次日補齊過高量增可進場 (助教12/10東和鋼鐵指引)
         "triple_top_line_long_term_resistance": False,# 🧱 三個頭在同水平線上構成長期壓力，必須突破過高 (助教12/10廣達指引)
+        # 12/18 助教最新專屬定錨指引 (全數通過CH1~CH12比對驗證)
+        "ma20_turns_up_tomorrow_entry_ok": False,     # 🔥 月線今日仍平/微下但依扣抵預判明天向上，條件齊可進場 (助教12/18智威定錨)
+        "strong_stock_day2_under_7pct_initial_ok": False, # 🚀 強勢股第二天漲幅≤7%、有空間且位初升段仍可進 (助教12/18定錨)
+        "poor_entry_kline_shadow_lt2pct": False,      # ⚠️ 進場K線不佳：上影線太長且漲幅不足2% (助教12/18大聯大定錨)
+        "short_3ma_exit_long_4ma_hold_ma5_break": False, # 🛡️ 短線(三線多排)破5均出場 vs 長線(四線多排)未破停損續抱 (助教12/18定錨)
+        "low_rebound_shrink_vol_weak_demand": False,  # 📉 低檔反彈遇壓價漲量縮，非惜售而是追價意願不高 (助教12/18大盤糾偏)
         "rounding_bottom": False,     # 圓弧底
         "kline_consolidation_breakout": False, # 📊 6-3 K線橫盤突破 (3天橫盤放量突破·CH6)
         "abc_correction_breakout": False,      # 📐 6-5 突破ABC修正下降切線 (短空做頭失敗續噴·CH6)
@@ -2146,6 +2152,32 @@ def detect_signals(df: pd.DataFrame, trend_info: dict):
         near_peak_bars = sum(1 for hv in highs30 if hv >= peak_max * 0.985)
         if near_peak_bars >= 3 and c < peak_max:
             signals_dict['triple_top_line_long_term_resistance'] = True
+
+    # === 12/18 助教最新專屬定錨規則 (經課程鐵律比對驗證) ===
+    # 1. 月線今日仍向下/走平，但明日扣抵價低於今日收盤(即明天月線翻揚向上)，條件齊仍可進場 (助教12/18智威5263定錨)
+    if len(df) >= 21 and sma20 <= prev_sma20:
+        tomorrow_deduct_20 = float(df.iloc[-20]['Close'])
+        if c > tomorrow_deduct_20 and is_red and c >= sma5 and c > prev_h:
+            signals_dict['ma20_turns_up_tomorrow_entry_ok'] = True
+
+    # 2. 強勢股第二天還可以進：前日強漲(>=4%)且今日漲幅<=7%、在月線之上、有空間且位於初升段 (助教12/18定錨)
+    if len(df) >= 3 and prev_c > 0:
+        prev2_c = float(df.iloc[-3]['Close'])
+        prev_chg = ((prev_c - prev2_c) / (prev2_c + 1e-9)) * 100.0
+        if prev_chg >= 4.0 and 0 < change_pct <= 7.0 and is_red and c > sma20:
+            signals_dict['strong_stock_day2_under_7pct_initial_ok'] = True
+
+    # 3. 今日進場 K 線不佳：上影線太長且漲幅不足 2% (助教12/18大聯大3702定錨)
+    if is_red and change_pct < 2.0 and upper_shadow > body:
+        signals_dict['poor_entry_kline_shadow_lt2pct'] = True
+
+    # 4. 四線多排(長線)跌破5均且未跌破20均/前低停損時可續抱；三線多排(短線)破5均出場 (助教12/18研華/9-1定錨)
+    if sma5 > sma10 > sma20 > sma60 and c < sma5 and prev_c >= prev_sma5 and c >= sma20:
+        signals_dict['short_3ma_exit_long_4ma_hold_ma5_break'] = True
+
+    # 5. 低檔空頭反彈(月線下/遇月線壓)價漲量縮(量少於5日均量85%)，非惜售而是追價意願不高 (助教12/18大盤糾偏)
+    if c < sma20 and sma20 <= prev_sma20 and is_red and vol_ratio <= 0.85:
+        signals_dict['low_rebound_shrink_vol_weak_demand'] = True
 
     # 策略 D_空：頂部起跌 (高檔整理或頭部型態完成，首度放量跌破均線)
     past20_high = df.iloc[-25:-5]['High'].max() if len(df) >= 25 else h
